@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Sirene</title>
+<meta name="robots" content="noindex">
+<script>window.SIRENE_DATA = "https://raw.githubusercontent.com/MaartenGoris/homitor.be/sirene-data/sirene.json";</script>
+<style>
+  :root { --bg: #070b10; --card: #121d2a; --card2: #0d1620; --edge: #223a54; --blue: #4a9bea; --txt: #eef3f8;
+          --dim: #8193a6; --green: #6cc24a; --orange: #f39c33; --red: #f2605b; --yellow: #f5c542; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { font-family: 'Segoe UI', Roboto, Tahoma, sans-serif; background: var(--bg); color: var(--txt);
+         display: flex; flex-direction: column; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: #0a1118; border-bottom: 1px solid #16222f; z-index: 2; }
+  h1 { font-size: 1.2rem; font-weight: 600; letter-spacing: .3px; }
+  nav { display: flex; gap: 4px; background: #0f1923; padding: 3px; border-radius: 10px; }
+  nav a { color: var(--dim); text-decoration: none; padding: 7px 16px; border-radius: 8px; font-size: .95rem; }
+  nav a.on { background: #1b2c3e; color: var(--txt); }
+  .right { margin-left: auto; text-align: right; }
+  #clock { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+  #conn { font-size: .72rem; color: var(--dim); }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #pages { flex: 1; position: relative; min-height: 0; }
+  .page { display: none; position: absolute; inset: 0; } .page.on { display: block; }
+  .ok { color: var(--green); } .bad { color: var(--red); } .warm { color: var(--orange); } .dim { color: var(--dim); }
+  #banner { display: none; align-self: center; margin: 8px 12px 0; text-align: center;
+            background: #3a1614; border: 1px solid var(--red); border-radius: 10px; padding: 7px 14px; font-size: .9rem; }
+
+  /* ---------- node view ---------- */
+  #p-overzicht { overflow: hidden;
+    background: radial-gradient(circle, #16212d 1px, transparent 1.2px) 0 0 / 22px 22px, radial-gradient(ellipse at 50% 30%, #0e1824, var(--bg) 70%); }
+  #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+  .e-base { fill: none; stroke: var(--edge); stroke-width: 3; }
+  .e-flow { fill: none; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0.1 18; opacity: 0; transition: opacity .4s;
+            animation: dash var(--d, 1.5s) linear infinite; filter: drop-shadow(0 0 3px currentColor); }
+  .e-flow.on { opacity: 1; } .e-flow.rev { animation-direction: reverse; }
+  @keyframes dash { to { stroke-dashoffset: -18.1; } }
+  .e-lbl { font-size: 13px; fill: var(--txt); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--bg); stroke-width: 5px; text-anchor: middle; }
+  .e-lbl.off { fill: var(--dim); }
+
+  .node { position: absolute; width: 236px; background: linear-gradient(180deg, var(--card), var(--card2));
+          border: 1px solid #22364b; border-radius: 16px; padding: 12px 14px 12px; touch-action: none; user-select: none;
+          box-shadow: 0 10px 30px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04); cursor: grab; transition: box-shadow .2s, border-color .2s; }
+  .node.small { width: 190px; }
+  .node.drag { cursor: grabbing; box-shadow: 0 16px 40px rgba(0,0,0,.7), 0 0 0 2px var(--a); z-index: 3; transition: none; }
+  .node::before { content: ''; position: absolute; left: 14px; right: 14px; top: -1px; height: 2px; border-radius: 2px; background: var(--a); opacity: .9; }
+  .hd { display: flex; align-items: center; gap: 9px; }
+  .ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: rgba(255,255,255,.06); background: color-mix(in srgb, var(--a) 18%, transparent); flex: none; }
+  .ic svg { width: 18px; height: 18px; fill: none; stroke: var(--a); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .ttl { font-size: .86rem; color: var(--dim); line-height: 1.15; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip { margin-left: auto; padding: 2px 8px; border-radius: 9px; font-size: .7rem; white-space: nowrap; background: #1a2938; color: var(--dim); }
+  .chip:empty { display: none; }
+  .chip.g { background: #1d3a1a; color: #9be07a; } .chip.o { background: #3e2a12; color: #ffc27a; }
+  .chip.r { background: #451b19; color: #ff9b96; } .chip.b { background: #16324f; color: #9ccaf7; }
+  .val { font-size: 2.1rem; font-weight: 300; margin-top: 6px; font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap; }
+  .val small { font-size: 1rem; color: var(--dim); margin-left: 3px; }
+  .sub { font-size: .82rem; color: var(--dim); margin-top: 3px; font-variant-numeric: tabular-nums; min-height: 1em; }
+  .sub b { color: var(--txt); font-weight: 400; }
+  .more { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px solid #1f3043; font-size: .82rem;
+          grid-template-columns: auto 1fr; gap: 4px 12px; font-variant-numeric: tabular-nums; }
+  .more span { color: var(--dim); }
+  .node.open .more { display: grid; }
+  .node.open { z-index: 2; }
+  .alarms { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; } .alarms:empty { display: none; }
+  .socbar { height: 8px; border-radius: 4px; background: #1a2938; overflow: hidden; margin-top: 8px; }
+  .socbar i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width .8s, background .8s; }
+  .leds { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; }
+  .leds div { color: var(--dim); } .leds i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #23384d; margin-right: 6px; }
+  .leds i.on { background: var(--green); box-shadow: 0 0 6px var(--green); } .leds i.on.r { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .leds i.blink { animation: blink 1s steps(2, start) infinite; } @keyframes blink { to { visibility: hidden; } }
+  #tools { position: absolute; right: 12px; bottom: 12px; z-index: 4; display: flex; gap: 8px; }
+  #tools button { width: auto; padding: 7px 12px; font-size: .8rem; background: #101b26cc; color: var(--dim); border: 1px solid #22364b; border-radius: 8px; }
+  #hint { position: absolute; left: 14px; bottom: 14px; font-size: .75rem; color: #4d6275; z-index: 4; }
+
+  /* ---------- fireplaces page ---------- */
+  #p-vuurtjes { overflow: auto; padding: 14px 16px; }
+  .fires { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 14px; }
+  .fire { background: linear-gradient(180deg, var(--card), var(--card2)); border: 1px solid #22364b; border-radius: 16px; padding: 14px; display: grid; gap: 12px; }
+  .fire .top { display: flex; justify-content: space-between; align-items: baseline; }
+  .fire .top b { font-size: 1.15rem; font-weight: 600; }
+  .fire .nums { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .fire .box { background: #0b131c; border-radius: 10px; padding: 10px 12px; }
+  .fire .box .n { color: var(--dim); font-size: .85rem; } .fire .box .v { font-size: 2rem; font-weight: 300; }
+  .fire .box .s { color: var(--dim); font-size: .8rem; }
+  .fire.off .ctl { opacity: .4; pointer-events: none; }
+  button { background: #0f1a25; color: var(--txt); border: 1px solid #22364b; border-radius: 9px; padding: 12px 8px;
+           cursor: pointer; width: 100%; font-size: 1rem; font-family: inherit; }
+  button.primary, button.sel { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+  button.stop { background: #451b19; border-color: var(--red); font-weight: 600; }
+  .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+  .set { display: grid; grid-template-columns: 60px 1fr 60px; gap: 10px; align-items: center; }
+  .set .gew { text-align: center; font-size: 2rem; font-variant-numeric: tabular-nums; }
+  .set button { font-size: 1.5rem; padding: 6px; }
+  .msg { min-height: 1.1em; font-size: .85rem; color: var(--red); }
+  .weg { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .weg button { width: auto; padding: 14px 22px; font-size: 1.1rem; font-weight: 600; background: #12324f; border-color: var(--blue); }
+  .weg button.done { background: var(--blue); color: #fff; }
+  #wegmsg { font-size: .9rem; color: var(--dim); }
+  /* read-only copy on the website (window.SIRENE_DATA set): show state, no controls */
+  body.ro .ctl { pointer-events: none; } body.ro .weg, body.ro .power { display: none; }
+  h2 { font-size: .9rem; color: var(--dim); font-weight: 600; margin: 16px 0 8px; }
+  #events { background: var(--card); border: 1px solid #22364b; border-radius: 14px; padding: 12px 14px; font-size: .85rem; display: grid; gap: 4px; }
+  #events div span { color: var(--dim); margin-right: 8px; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Sirene</h1>
+  <nav><a href="#overzicht" data-p="overzicht">Overzicht</a><a href="#vuurtjes" data-p="vuurtjes">Vuurtjes</a></nav>
+  <div class="right"><div id="clock">--:--</div><div id="conn">-</div></div>
+</header>
+
+<main>
+  <div id="banner"></div>
+  <div id="pages">
+  <section class="page" id="p-overzicht">
+    <div id="stage"><svg id="edges"></svg></div>
+    <div id="hint">Sleep de blokken om ze te verplaatsen · tik voor details</div>
+    <div id="tools"><button onclick="resetLayout()">Indeling herstellen</button></div>
+  </section>
+  <section class="page" id="p-vuurtjes">
+    <div class="weg"><button id="weg" onclick="ikBenWeg()">&#10052; Ik ben weg: alle vuurtjes op vorst</button><span id="wegmsg"></span></div>
+    <div class="fires" id="fires"></div>
+    <h2>Gebeurtenissen</h2>
+    <div id="events"><div class="dim">-</div></div>
+  </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const num = v => v != null && v !== '' && !Number.isNaN(Number(v));
+const fmt = (v, d = 0, u = '') => num(v) ? Number(v).toFixed(d) + u : '-';
+const unit = (v, d, u) => num(v) ? `${Number(v).toFixed(d)}<small>${u}</small>` : '-';
+const bigW = v => !num(v) ? '-' : Math.abs(v) >= 1000 ? unit(v / 1000, 2, 'kW') : unit(v, 0, 'W');
+const watt = v => !num(v) ? '-' : Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + ' kW' : Math.round(v) + ' W';
+const hhmm = t => new Date(t * 1000).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const parts = (...xs) => xs.filter(x => x && !/^-/.test(x)).join(' · ');
+const rows = pairs => pairs.map(([k, v]) => `<span>${k}</span><div>${v}</div>`).join('');
+let S = null;
+const msgs = {};
+// Read-only mode: the website copy sets window.SIRENE_DATA to the JSON the GX pushes to GitHub.
+const RO_DATA = window.SIRENE_DATA || null;
+if (RO_DATA) document.body.classList.add('ro');
+
+/* ================= pages ================= */
+function route() {
+  const p = location.hash.slice(1) || 'overzicht';
+  document.querySelectorAll('.page').forEach(e => e.classList.toggle('on', e.id === 'p-' + p));
+  document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
+  if (p === 'overzicht') fit();
+}
+addEventListener('hashchange', route);
+function tick() { $('clock').textContent = new Date().toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }); }
+
+/* ================= node view ================= */
+const ICON = {
+  plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
+  inv: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 12c1.3-2.6 2.7-2.6 4 0s2.7 2.6 4 0"/>',
+  load: '<path d="M12 2v3M5 9h14l-2 12H7zM9 13h6"/>',
+  bat: '<rect x="3" y="7" width="16" height="11" rx="2"/><path d="M22 11v3M7 11v3M11 11v3"/>',
+  fire: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 2 1 3 3 3 4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
+};
+const ACC = { in: '#4a9bea', mp: '#4a9bea', out: '#b58cf0', bat: '#6cc24a', pv: '#f5c542', fire: '#f39c33' };
+
+// stage coordinates (landscape / portrait); nodes keep their own spot per orientation
+const DIM = { land: [1020, 600], port: [620, 1000] };
+const DEFAULT = {
+  land: { in: [16, 60], mp: [392, 40], out: [768, 60], bat: [330, 350], pv: [16, 370], f0: [600, 380], f1: [810, 380] },
+  port: { in: [192, 20], mp: [192, 240], bat: [16, 490], out: [368, 490], pv: [16, 760], f0: [214, 770], f1: [414, 770] },
+};
+const LKEY = 'sirene-layout-v2';
+let orient = 'land', layout = {};
+try { layout = JSON.parse(localStorage.getItem(LKEY)) || {}; } catch (e) { layout = {}; }
+const pos = id => (layout[orient] || {})[id] || DEFAULT[orient][id] || [40, 40];
+
+const nodes = {};
+function makeNode(id, icon, title, acc, onTap, cls) {
+  const el = document.createElement('div');
+  el.className = 'node' + (cls ? ' ' + cls : ''); el.id = 'n-' + id; el.style.setProperty('--a', acc);
+  el.innerHTML = `<div class="hd"><div class="ic"><svg viewBox="0 0 24 24">${ICON[icon]}</svg></div>
+    <div class="ttl">${esc(title)}</div><span class="chip"></span></div>
+    <div class="val">-</div><div class="sub"></div><div class="alarms"></div><div class="more"></div>`;
+  $('stage').appendChild(el);
+  const n = { el, chip: el.querySelector('.chip'), val: el.querySelector('.val'), sub: el.querySelector('.sub'),
+              more: el.querySelector('.more'), alarms: el.querySelector('.alarms'), ttl: el.querySelector('.ttl'), onTap };
+  nodes[id] = n; place(id); drag(id); return n;
+}
+function place(id) { const [x, y] = pos(id); nodes[id].el.style.left = x + 'px'; nodes[id].el.style.top = y + 'px'; }
+
+let scale = 1;
+function fit() {
+  const box = $('p-overzicht'); const W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  const o = H > W * 1.1 ? 'port' : 'land';
+  if (o !== orient) { orient = o; Object.keys(nodes).forEach(place); }
+  const [sw, sh] = DIM[orient];
+  scale = Math.min(W / sw, (H - 10) / sh);
+  const st = $('stage');
+  st.style.width = sw + 'px'; st.style.height = sh + 'px';
+  st.style.transform = `translate(${(W - sw * scale) / 2}px, ${Math.max(0, (H - sh * scale) / 2)}px) scale(${scale})`;
+  $('edges').setAttribute('viewBox', `0 0 ${sw} ${sh}`); $('edges').setAttribute('width', sw); $('edges').setAttribute('height', sh);
+  drawEdges();
+}
+addEventListener('resize', fit);
+
+function drag(id) {
+  const el = nodes[id].el;
+  let sx, sy, ox, oy, moved = false, pid = null;
+  el.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    pid = e.pointerId; el.setPointerCapture(pid); moved = false;
+    sx = e.clientX; sy = e.clientY; ox = el.offsetLeft; oy = el.offsetTop;
+  });
+  el.addEventListener('pointermove', e => {
+    if (e.pointerId !== pid) return;
+    const dx = (e.clientX - sx) / scale, dy = (e.clientY - sy) / scale;
+    if (!moved && Math.hypot(dx, dy) < 6) return;
+    moved = true; el.classList.add('drag');
+    const [sw, sh] = DIM[orient];
+    el.style.left = Math.max(0, Math.min(sw - el.offsetWidth, ox + dx)) + 'px';
+    el.style.top = Math.max(0, Math.min(sh - 60, oy + dy)) + 'px';
+    drawEdges();
+  });
+  const up = e => {
+    if (e.pointerId !== pid) return;
+    pid = null; el.classList.remove('drag');
+    if (moved) {
+      (layout[orient] ||= {})[id] = [el.offsetLeft, el.offsetTop];
+      localStorage.setItem(LKEY, JSON.stringify(layout));
+    } else if (nodes[id].onTap) nodes[id].onTap();
+    else { el.classList.toggle('open'); drawEdges(); }
+  };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}
+function resetLayout() { delete layout[orient]; localStorage.setItem(LKEY, JSON.stringify(layout)); Object.keys(nodes).forEach(place); drawEdges(); }
+
+/* edges: power w > 0 flows from -> to */
+const edges = [];
+function edge(from, to, color) {
+  const svg = $('edges'), ns = 'http://www.w3.org/2000/svg';
+  const base = document.createElementNS(ns, 'path'); base.setAttribute('class', 'e-base');
+  const flow = document.createElementNS(ns, 'path'); flow.setAttribute('class', 'e-flow'); flow.style.stroke = color; flow.style.color = color;
+  const lbl = document.createElementNS(ns, 'text'); lbl.setAttribute('class', 'e-lbl');
+  svg.append(base, flow, lbl);
+  const e = { from, to, base, flow, lbl, w: null, text: '' }; edges.push(e); return e;
+}
+function setEdge(e, w, text) {
+  e.w = w; e.text = text ?? (num(w) ? watt(Math.abs(w)) : '');
+  const on = num(w) && Math.abs(w) >= 1;
+  e.flow.classList.toggle('on', on); e.flow.classList.toggle('rev', on && w < 0);
+  // more power -> faster dots
+  e.flow.style.setProperty('--d', on ? Math.max(0.35, 2.2 - Math.log10(Math.abs(w) + 1) * 0.5).toFixed(2) + 's' : '1.5s');
+  e.lbl.classList.toggle('off', !on); e.lbl.textContent = on ? e.text : '';
+}
+function box(id) { const el = nodes[id].el; return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }; }
+function drawEdges() {
+  for (const e of edges) {
+    if (!nodes[e.from] || !nodes[e.to]) continue;
+    const a = box(e.from), b = box(e.to);
+    const ac = [a.x + a.w / 2, a.y + a.h / 2], bc = [b.x + b.w / 2, b.y + b.h / 2];
+    const dx = bc[0] - ac[0], dy = bc[1] - ac[1];
+    let p1, p2, c1, c2;
+    if (Math.abs(dx) - (a.w + b.w) / 4 > Math.abs(dy) - (a.h + b.h) / 4) {      // side by side
+      const s = Math.sign(dx) || 1;
+      p1 = [ac[0] + s * a.w / 2, ac[1]]; p2 = [bc[0] - s * b.w / 2, bc[1]];
+      const k = Math.max(40, Math.abs(p2[0] - p1[0]) / 2);
+      c1 = [p1[0] + s * k, p1[1]]; c2 = [p2[0] - s * k, p2[1]];
+    } else {                                                                      // above / below
+      const s = Math.sign(dy) || 1;
+      p1 = [ac[0], ac[1] + s * a.h / 2]; p2 = [bc[0], bc[1] - s * b.h / 2];
+      const k = Math.max(30, Math.abs(p2[1] - p1[1]) / 2);
+      c1 = [p1[0], p1[1] + s * k]; c2 = [p2[0], p2[1] - s * k];
+    }
+    const d = `M${p1} C${c1} ${c2} ${p2}`;
+    e.base.setAttribute('d', d); e.flow.setAttribute('d', d);
+    const m = e.base.getPointAtLength(e.base.getTotalLength() / 2);
+    e.lbl.setAttribute('x', m.x); e.lbl.setAttribute('y', m.y - 8);
+  }
+}
+
+/* build the graph */
+makeNode('in', 'plug', 'Walstroom', ACC.in);
+makeNode('mp', 'inv', 'Omvormer / lader', ACC.mp);
+makeNode('out', 'load', 'AC-verbruik', ACC.out);
+makeNode('bat', 'bat', 'Batterij', ACC.bat);
+nodes.bat.val.insertAdjacentHTML('afterend', '<div class="socbar"><i></i></div>');
+const E = { in: edge('in', 'mp', ACC.in), out: edge('mp', 'out', ACC.out), bat: edge('mp', 'bat', ACC.bat) };
+
+const LED_NL = { Mains: 'Net', Bulk: 'Bulk', Absorption: 'Absorptie', Float: 'Float', Inverter: 'Omvormer',
+                 Overload: 'Overbelast', LowBattery: 'Batt. laag', Temperature: 'Temperatuur' };
+const LED_RED = new Set(['Overload', 'LowBattery', 'Temperature']);
+const alarmChips = list => (list || []).map(a => `<span class="chip ${a.niveau >= 2 ? 'r' : 'o'}" style="margin:0">${esc(a.naam)}</span>`).join('');
+const chip = (n, text, cls) => { n.chip.textContent = text; n.chip.className = 'chip ' + (cls || ''); };
+
+function renderNodes(v) {
+  const mp = v.mp || {}, bms = v.bms || {};
+
+  // shore power
+  const inW = num(mp.in_w) ? mp.in_w : v.in_w;
+  chip(nodes.in, v.shore ? 'verbonden' : 'niet verbonden', v.shore ? 'g' : '');
+  nodes.in.val.innerHTML = v.shore ? bigW(inW) : '<span class="dim" style="font-size:1.5rem">geen</span>';
+  nodes.in.sub.innerHTML = v.shore ? parts(fmt(mp.in_v, 0, ' V'), fmt(mp.in_a, 1, ' A')) : 'op batterij';
+  nodes.in.more.innerHTML = rows([['Ingangslimiet', fmt(mp.in_limit ?? v.in_limit, 1, ' A')], ['Frequentie', fmt(mp.in_f, 1, ' Hz')], ['Bron', v.bron || '-']]);
+  setEdge(E.in, v.shore ? inW : null);
+
+  // inverter / charger
+  const mpNaam = mp.naam || v.mp_naam || 'Omvormer / lader';
+  nodes.mp.ttl.textContent = mpNaam.split(' ')[0]; nodes.mp.ttl.title = mpNaam;
+  chip(nodes.mp, (mp.modus || '').replace(/^Enkel /, ''), mp.modus === 'Uit' ? 'o' : 'b');
+  const stt = mp.toestand || v.toestand;
+  nodes.mp.val.innerHTML = stt ? `<span style="font-size:1.6rem">${esc(stt)}</span>` : '<span class="dim" style="font-size:1.6rem">geen gegevens</span>';
+  nodes.mp.sub.innerHTML = parts(num(mp.out_w) ? `<b>${watt(mp.out_w)}</b>` : '', fmt(mp.temp ?? v.mp_temp, 0, ' °C'));
+  const leds = mp.leds || {};
+  nodes.mp.more.innerHTML = rows([['Toestel', esc(mpNaam)], ['Modus', esc(mp.modus || '-')], ['Nominaal', watt(mp.nominaal_w)], ['DC-vermogen', watt(mp.dc_w)]]) +
+    `<div class="leds">${Object.keys(LED_NL).map(k => { const s = leds[k];
+      return `<div><i class="${s ? 'on' : ''} ${s >= 2 ? 'blink' : ''} ${LED_RED.has(k) ? 'r' : ''}"></i>${LED_NL[k]}</div>`; }).join('')}</div>`;
+  nodes.mp.alarms.innerHTML = alarmChips(mp.alarmen);
+
+  // AC loads
+  const outW = num(v.verbruik_w) ? v.verbruik_w : mp.out_w;
+  nodes.out.val.innerHTML = bigW(outW);
+  nodes.out.sub.innerHTML = parts(fmt(mp.out_v, 0, ' V'), fmt(mp.out_a, 1, ' A'), fmt(mp.out_f, 1, ' Hz'));
+  nodes.out.more.innerHTML = rows([['Uitgang', '230 V AC'], ['Vuurtjes aan', String((S.vuren || []).filter(f => f.aan).length)]]);
+  setEdge(E.out, outW);
+
+  // battery (+ JK-BMS details)
+  const soc = v.soc, a = v.amp;
+  const st = !num(a) ? '-' : a > 0.3 ? 'laden' : a < -0.3 ? 'ontladen' : 'rust';
+  chip(nodes.bat, st, st === 'laden' ? 'g' : st === 'ontladen' ? 'o' : '');
+  nodes.bat.val.innerHTML = unit(soc, 0, '%');
+  const col = !num(soc) ? '#333' : soc < 20 ? 'var(--red)' : soc < 50 ? 'var(--orange)' : 'var(--green)';
+  const bar = nodes.bat.el.querySelector('.socbar i'); bar.style.width = (num(soc) ? soc : 0) + '%'; bar.style.background = col;
+  nodes.bat.el.style.setProperty('--a', col === '#333' ? ACC.bat : col);
+  const ttg = v.time_to_go;
+  nodes.bat.sub.innerHTML = `<b>${fmt(v.volt, 2, ' V')}</b> · ${fmt(a, 1, ' A')} · ${fmt(v.batt_temp, 0, ' °C')}` +
+    (num(ttg) && ttg > 0 && st === 'ontladen' ? `<br>nog ± ${Math.floor(ttg / 3600)}u${String(Math.floor(ttg % 3600 / 60)).padStart(2, '0')}` : '');
+  const dmv = num(bms.cel_max) && num(bms.cel_min) ? Math.round((bms.cel_max - bms.cel_min) * 1000) : null;
+  nodes.bat.more.innerHTML = rows([
+    ['Resterend', num(bms.rest_ah) ? `${fmt(bms.rest_ah, 0)} / ${fmt(bms.totaal_ah, 0, ' Ah')}` : '-'],
+    ['Cellen', num(bms.cel_min) ? `${fmt(bms.cel_min, 3)} – ${fmt(bms.cel_max, 3, ' V')}` : '-'],
+    ['Verschil', dmv == null ? '-' : `<span class="${dmv > 50 ? 'bad' : dmv > 20 ? 'warm' : 'ok'}">${dmv} mV</span>`],
+    ['Celtemp.', num(bms.temp_min) ? `${fmt(bms.temp_min, 0)} – ${fmt(bms.temp_max, 0, ' °C')}` : '-'],
+    ['Laadlimiet', num(bms.ccl) ? `${fmt(bms.cvl, 1, ' V')} · ${fmt(bms.ccl, 0, ' A')}` : '-'],
+    ['Ontlaadlimiet', fmt(bms.dcl, 0, ' A')], ['BMS', esc(bms.naam || '-')]]);
+  nodes.bat.alarms.innerHTML = alarmChips(bms.alarmen);
+  setEdge(E.bat, v.batt_w);      // > 0: charging, dots run into the battery
+
+  // solar, only if there is any
+  if (num(v.pv_w)) {
+    if (!nodes.pv) { makeNode('pv', 'sun', 'Zon', ACC.pv); E.pv = edge('pv', 'bat', ACC.pv); }
+    nodes.pv.val.innerHTML = bigW(v.pv_w); setEdge(E.pv, v.pv_w);
+  }
+
+  // fireplaces hang off the AC output
+  (S.vuren || []).forEach((f, i) => {
+    const id = 'f' + i;
+    if (!nodes[id]) { makeNode(id, 'fire', f.naam.replace(/^Sirene\s+/i, ''), ACC.fire, () => (location.hash = 'vuurtjes'), 'small'); E[id] = edge('out', id, ACC.fire); }
+    const n = nodes[id];
+    chip(n, !f.online ? 'offline' : f.aan ? 'aan' : 'uit', !f.online ? 'r' : f.aan ? 'o' : '');
+    n.val.innerHTML = f.online && num(f.kamer) ? unit(f.kamer, 0, '°C') : '-';
+    const tim = Number(f.timer) || 0;
+    n.sub.innerHTML = !f.online ? (f.host ? 'laatst op ' + f.host : 'nog niet gezien')
+      : !f.modus && !num(f.kamer) ? 'geen gegevens van de kachel'
+      : parts(f.modus, num(f.gewenst) ? 'gewenst ' + fmt(f.gewenst, 0, '°') : '', tim ? 'timer ' + tim + 'u' : '');
+    n.alarms.innerHTML = f.fout ? `<span class="chip r" style="margin:0">foutcode ${f.fout}</span>` : '';
+    setEdge(E[id], f.online && f.aan ? 1 : null, f.online && f.aan ? f.modus || 'aan' : '');
+  });
+  drawEdges();
+}
+
+/* ================= data ================= */
+async function poll() {
+  try {
+    const r = await fetch(RO_DATA ? RO_DATA + '?t=' + Date.now() : '/api/state', { cache: 'no-store' });
+    S = await r.json();
+    overlayPending();
+    render();
+    if (RO_DATA) {
+      const age = Date.now() / 1000 - (S.now || 0);
+      $('conn').textContent = 'bijgewerkt ' + hhmm(S.now) + (age > 600 ? ' (verouderd)' : '');
+      $('conn').className = age > 600 ? 'bad' : 'ok';
+    } else { $('conn').textContent = 'verbonden'; $('conn').className = 'ok'; }
+  } catch (e) { $('conn').textContent = RO_DATA ? 'geen gegevens' : 'geen verbinding met de Cerbo'; $('conn').className = 'bad'; }
+}
+
+function render() {
+  const v = S.victron || {};
+  $('title').textContent = S.titel || 'Sirene'; document.title = S.titel || 'Sirene';
+  const b = S.beveiliging || {};
+  const banner = $('banner'); const wasShown = banner.style.display === 'block';
+  if (b.aan && num(v.soc) && !v.shore) {
+    banner.style.display = 'block';
+    banner.textContent = v.soc < b.min_soc
+      ? `Geen walstroom en batterij onder ${b.min_soc}%: de vuurtjes kunnen niet aan.`
+      : 'Geen walstroom: de vuurtjes werken enkel in eco (of vorst).';
+  } else banner.style.display = 'none';
+  if (wasShown !== (banner.style.display === 'block')) fit();
+  renderNodes(v);
+  renderFires();
+  const ev = S.events || [];
+  $('events').innerHTML = ev.length ? ev.slice(0, 10).map(e => `<div><span>${hhmm(e.t)}</span>${esc(e.msg)}</div>`).join('') : '<div class="dim">-</div>';
+}
+
+/* ================= fireplaces page ================= */
+function renderFires() {
+  const box = $('fires');
+  (S.vuren || []).forEach((f, i) => {
+    let el = box.children[i];
+    if (!el) { el = document.createElement('div'); el.className = 'fire'; el.innerHTML = fireHTML(i); box.appendChild(el); }
+    el.classList.toggle('off', !f.online);
+    const q = s => el.querySelector(s);
+    q('.name').textContent = f.naam;
+    q('.st').textContent = !f.online ? 'niet gevonden' : f.aan ? 'Aan' : 'Uit';
+    q('.st').className = 'st ' + (!f.online ? 'dim' : f.aan ? 'warm' : '');
+    q('.kamer').textContent = fmt(f.kamer, 0, '°');
+    q('.fout').textContent = f.online ? (f.fout ? 'foutcode ' + f.fout : 'geen fouten') : (f.host ? 'laatst op ' + f.host : 'nog niet gezien');
+    q('.fout').className = 's fout ' + (f.fout ? 'bad' : '');
+    q('.power').textContent = f.aan ? 'Uitzetten' : 'Aanzetten';
+    q('.power').className = 'power ' + (f.aan ? 'stop' : 'primary');
+    q('.gew').textContent = fmt(f.gewenst, 0, '°');
+    el.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('sel', b.dataset.m === f.modus));
+    el.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('sel', Number(b.dataset.t) === Number(f.timer || 0)));
+    q('.msg').textContent = msgs[i] || '';
+  });
+}
+
+function fireHTML(i) {
+  return `
+    <div class="top"><b class="name"></b><span class="st"></span></div>
+    <div class="nums">
+      <div class="box"><div class="n">Kamer</div><div class="v kamer">-</div><div class="s fout">&nbsp;</div></div>
+      <div class="ctl"><button class="power" style="height:100%" onclick="cmd(${i}, S.vuren[${i}].aan ? 'off' : 'on')">-</button></div>
+    </div>
+    <div class="ctl set"><button onclick="step(${i},-1)">&minus;</button><div class="gew">-</div><button onclick="step(${i},1)">+</button></div>
+    <div class="ctl row">
+      <button data-m="eco" onclick="cmd(${i},'modus','eco')">&#9790; Eco</button>
+      <button data-m="comfort" onclick="cmd(${i},'modus','comfort')">&#9728; Comfort</button>
+      <button data-m="vorst" onclick="cmd(${i},'modus','vorst')">&#10052; Vorst</button>
+    </div>
+    <div class="ctl row">
+      <button data-t="0" onclick="cmd(${i},'timer',0)">Geen timer</button><button data-t="1" onclick="cmd(${i},'timer',1)">1 u</button>
+      <button data-t="2" onclick="cmd(${i},'timer',2)">2 u</button><button data-t="4" onclick="cmd(${i},'timer',4)">4 u</button>
+    </div>
+    <div class="msg"></div>`;
+}
+
+function step(i, d) { const g = Number(S.vuren[i].gewenst); if (Number.isFinite(g)) cmd(i, 'gewenst', g + d); }
+
+/* Optimistic UI: show a command's effect at once and keep showing it until the
+   fireplace reports it (or 8 s pass), so a stale poll doesn't flip the button back. */
+const pending = {};
+const EFFECT = { on: () => ({ aan: true }), off: () => ({ aan: false }), modus: v => ({ modus: v }),
+                 timer: v => ({ timer: Number(v) }), gewenst: v => ({ gewenst: Number(v) }) };
+function overlayPending() {
+  for (const i in pending) {
+    const f = S.vuren && S.vuren[i], p = pending[i];
+    if (!f || Date.now() > p.until) { delete pending[i]; continue; }
+    const want = Object.entries(p.fields);
+    if (want.every(([k, v]) => String(f[k]) === String(v))) { delete pending[i]; continue; }
+    Object.assign(f, p.fields);
+  }
+}
+
+async function cmd(i, action, value) {
+  msgs[i] = '';
+  if (EFFECT[action] && S && S.vuren[i]) {
+    const fields = EFFECT[action](value);
+    pending[i] = { fields: { ...(pending[i] ? pending[i].fields : {}), ...fields }, until: Date.now() + 8000 };
+    Object.assign(S.vuren[i], fields);
+    renderFires();
+  }
+  try {
+    const r = await fetch(`/api/vuur/${i}/${action}` + (value != null ? '?value=' + encodeURIComponent(value) : ''), { method: 'POST' });
+    const j = await r.json();
+    if (!j.ok) { msgs[i] = j.msg; delete pending[i]; }
+  } catch (e) { msgs[i] = 'Mislukt: ' + e.message; delete pending[i]; }
+  poll();
+}
+
+/* "Ik ben weg": every reachable fireplace to frost mode (on/off state is left as it is). */
+async function ikBenWeg() {
+  const fires = (S && S.vuren) || [];
+  const idx = fires.map((f, i) => f.online ? i : -1).filter(i => i >= 0);
+  const m = $('wegmsg');
+  if (!idx.length) { m.textContent = 'Geen vuurtjes bereikbaar.'; return; }
+  m.textContent = 'Bezig...';
+  await Promise.all(idx.map(i => cmd(i, 'modus', 'vorst')));
+  const failed = idx.filter(i => msgs[i]).map(i => fires[i].naam);
+  const offline = fires.filter(f => !f.online).map(f => f.naam);
+  m.textContent = (failed.length ? 'Mislukt voor ' + failed.join(', ') + '. ' : 'Alle bereikbare vuurtjes staan op vorst. ')
+                + (offline.length ? 'Niet bereikbaar: ' + offline.join(', ') + '.' : '');
+  $('weg').classList.toggle('done', !failed.length);
+  setTimeout(() => { m.textContent = ''; $('weg').classList.remove('done'); }, 15000);
+}
+
+route();
+tick(); setInterval(tick, 10000);
+poll(); setInterval(poll, RO_DATA ? 30000 : 1000);
+</script>
+</body>
+</html>
