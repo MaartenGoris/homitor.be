@@ -1,0 +1,10 @@
+# Files in this folder that are not part of the website
+.git
+.gitattributes
+.gitignore
+.assetsignore
+.wrangler
+node_modules
+wrangler.jsonc
+CNAME
+sirene

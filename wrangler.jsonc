@@ -1,0 +1,12 @@
+// The Homitor site on maartengoris.be, on Cloudflare Workers (static assets only, free plan).
+// (homitor.be was the plan, but that domain is pending expiry at GoDaddy.)
+// Deploy: npx wrangler deploy   (from this folder)
+{
+  "name": "homitor",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "." },
+  "routes": [
+    { "pattern": "maartengoris.be", "custom_domain": true },
+    { "pattern": "www.maartengoris.be", "custom_domain": true }
+  ]
+}
